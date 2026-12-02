@@ -1,0 +1,5 @@
+# opencode 2: the TUI plugin folder, listed in cli.json's plugins.
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/opencode
+plugin=$dir/plugins/agent-resume
+ar_copy agents/opencode "$plugin"
+ar_json "$dir/cli.json" "$(jq -nc --arg p "$plugin" '{plugins: [$p]}')"

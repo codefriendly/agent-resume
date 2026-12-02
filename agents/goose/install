@@ -1,0 +1,3 @@
+# goose: the plugin folder (plugin.json, hooks/hooks.json, hook). goose finds
+# it on its next start.
+ar_copy agents/goose "$HOME/.agents/plugins/agent-resume"

@@ -1,0 +1,17 @@
+# Codex: the hook, run on SessionStart and UserPromptSubmit from hooks.json,
+# and the shared app-server daemon turned off (see README: its hooks would
+# report every window into the first one's terminal).
+dir=${CODEX_HOME:-$HOME/.codex}
+hook=$dir/hooks/agent-resume
+ar_copy agents/codex/hook "$hook" 755
+ar_json "$dir/hooks.json" "$(jq -nc --arg c "$hook" '{hooks: {
+	SessionStart: [{hooks: [{type: "command", command: $c}]}],
+	UserPromptSubmit: [{hooks: [{type: "command", command: $c}]}]}}')"
+ar_toml_set "$dir/config.toml" features daemon_auto_start false
+if [ "$AR_REMOVE" = 1 ]; then
+	say "left daemon_auto_start = false in $dir/config.toml: delete that line to get the shared daemon back"
+else
+	warn "Codex's shared daemon is off: this turns off its \"← for agents\" view (codex agents)."
+	warn "Running codex agents starts the daemon anyway; windows opened while it runs report into the wrong terminal."
+	say "Codex asks you to trust the new hooks the next time it starts."
+fi

@@ -1,0 +1,6 @@
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "${PLUGIN_ROOT}/hook" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "${PLUGIN_ROOT}/hook" }] }]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "agent-resume",
+  "version": "0.1.0",
+  "description": "Lets herdr-core resume this goose session in its terminal after a reboot"
+}

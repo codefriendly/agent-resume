@@ -1,0 +1,19 @@
+#!/bin/sh
+# Qwen Code hook (SessionStart and Stop): reports `qwen --resume <session_id>`.
+# Hook input is JSON on stdin; stdout stays empty.
+#
+# Qwen Code runs as a Node script, so its process is named `node-MainThread`,
+# not `qwen`: resume-report can't find it by name. Qwen runs this hook as its
+# own child, so the parent is the agent (RESUME_REPORT_PID).
+#
+# Qwen writes a session's transcript only with its first message, like Claude,
+# so a session with no transcript yet reports plain `qwen`.
+in=$(cat)
+id=$(printf '%s\n' "$in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' | head -n 1)
+[ -n "$id" ] || exit 0
+transcript=$(printf '%s\n' "$in" | sed -n 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+export RESUME_REPORT_PID=$PPID
+if [ -n "$transcript" ] && [ ! -e "$transcript" ]; then
+	exec resume-report qwen >/dev/null 2>&1
+fi
+exec resume-report qwen --resume "$id" >/dev/null 2>&1

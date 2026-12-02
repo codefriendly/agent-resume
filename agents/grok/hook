@@ -1,0 +1,6 @@
+#!/bin/sh
+# Grok hook (SessionStart, Stop): reports `grok --resume <session_id>`.
+# Hook input is JSON on stdin; stdout stays empty.
+id=$(sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' | head -n 1)
+[ -n "$id" ] || exit 0
+exec resume-report grok --resume "$id" >/dev/null 2>&1

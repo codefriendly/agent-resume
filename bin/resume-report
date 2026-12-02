@@ -1,0 +1,97 @@
+#!/bin/sh
+# resume-report COMMAND [ARG...]
+#
+# Tells herdr-core how to resume the agent this hook runs under: writes one
+# OSC 7577 report to the agent's terminal,
+#
+#   ESC ] 7577 ; pid=PID:time=SECONDS:argv=B64,B64,...:mac=HEX ESC \
+#
+# PID is the agent's process, each argument is base64, and HEX is
+# sha256(everything before ":mac=" + ":" + $OSC7577_TOKEN). herdr-core gives
+# each terminal its own OSC7577_TOKEN and takes only reports that carry a
+# matching mac from a live process under that terminal, so text that merely
+# shows up on screen can't plant a command. It drops the report when the
+# agent exits; a newer report from the same agent replaces it.
+#
+# The agent is the nearest ancestor process named COMMAND, or the process
+# RESUME_REPORT_PID names (for an agent whose process isn't named like its
+# command, such as a Node script). If it has no terminal (a nested
+# `claude -p`, say), nothing is written: the session belongs to no terminal.
+# It is quiet and always succeeds, so it never breaks a hook.
+#
+# Outside herdr-core ($HC_TERMINAL_ID or $OSC7577_TOKEN unset) it does nothing.
+# RESUME_REPORT_DRY=FILE writes the report to FILE instead (tests); it then
+# needs RESUME_REPORT_PID or the agent among its ancestors, but no terminal.
+
+[ $# -gt 0 ] || exit 0
+[ -n "$HC_TERMINAL_ID" ] || [ -n "$RESUME_REPORT_DRY" ] || exit 0
+[ -n "${OSC7577_TOKEN:-}" ] || exit 0
+export LC_ALL=C
+
+if command -v sha256sum >/dev/null 2>&1; then
+	sha256() { sha256sum | cut -d' ' -f1; }
+elif command -v shasum >/dev/null 2>&1; then
+	sha256() { shasum -a 256 | cut -d' ' -f1; }
+else
+	exit 0
+fi
+command -v base64 >/dev/null 2>&1 || exit 0
+
+# The terminal of a process, or nothing.
+tty_of() { # pid
+	t=$(ps -o tty= -p "$1" 2>/dev/null | tr -d ' ')
+	case $t in '' | '?' | '??') ;; *) printf '%s' "$t" ;; esac
+}
+
+# Write the report for agent PID to its terminal (or the dry-run file).
+report() { # pid
+	argv=
+	for arg; do
+		argv="$argv${argv:+,}$(printf '%s' "$arg" | base64 | tr -d '\n')"
+	done
+	body="pid=$agent:time=$(date +%s):argv=$argv"
+	mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | sha256)
+	[ ${#mac} -eq 64 ] || exit 0
+	record=$(printf '\033]7577;%s:mac=%s\033\\' "$body" "$mac")
+	if [ -n "$RESUME_REPORT_DRY" ]; then
+		printf '%s' "$record" >"$RESUME_REPORT_DRY"
+		exit 0
+	fi
+	tty=$(tty_of "$agent")
+	[ -n "$tty" ] && [ -w "/dev/$tty" ] && printf '%s' "$record" >"/dev/$tty" 2>/dev/null
+	exit 0
+}
+
+if [ -n "${RESUME_REPORT_PID:-}" ]; then
+	agent=$RESUME_REPORT_PID
+	report "$@"
+fi
+
+# The nearest ancestor named like COMMAND (Linux keeps 15 bytes of a name,
+# Windows-built ones end in .exe, macOS gives a path), and its terminal. An
+# agent's own helper process can share its name and have no terminal (amp's
+# plugin host): its parent, named the same, is the agent. Anything else in
+# between (a shell) makes a terminal-less match a nested agent: nothing to do.
+want=${1##*/}
+named() { # pid: whether it is named like COMMAND
+	name=$(ps -o comm= -p "$1" 2>/dev/null) || return 1
+	name=${name##*/}
+	name=${name%.exe}
+	[ "$name" = "$want" ] || { [ ${#name} -ge 15 ] && case $want in "$name"*) true ;; *) false ;; esac; }
+}
+parent() { ps -o ppid= -p "$1" 2>/dev/null | tr -d ' '; }
+pid=$PPID
+while [ "${pid:-0}" -gt 1 ]; do
+	if named "$pid"; then
+		if [ -z "$(tty_of "$pid")" ]; then
+			up=$(parent "$pid")
+			named "$up" || exit 0
+			pid=$up
+			continue
+		fi
+		agent=$pid
+		report "$@"
+	fi
+	pid=$(parent "$pid")
+done
+exit 0

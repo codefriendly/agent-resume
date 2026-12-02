@@ -1,0 +1,16 @@
+#!/bin/sh
+# Claude Code hook (SessionStart and Stop): reports `claude --resume <session_id>`.
+# Hook input is JSON on stdin; stdout stays empty (SessionStart stdout reaches the model).
+#
+# Claude writes a session's transcript only with its first message, and
+# `claude --resume` can't open a session without one. So a session with no
+# transcript yet (a new window, or after /clear) reports plain `claude`: a fresh
+# Claude comes back. The next Stop reports the session once it has a transcript.
+in=$(cat)
+id=$(printf '%s\n' "$in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' | head -n 1)
+[ -n "$id" ] || exit 0
+transcript=$(printf '%s\n' "$in" | sed -n 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+if [ -n "$transcript" ] && [ ! -e "$transcript" ]; then
+	exec resume-report claude >/dev/null 2>&1
+fi
+exec resume-report claude --resume "$id" >/dev/null 2>&1

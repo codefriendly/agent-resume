@@ -1,0 +1,6 @@
+# Grok: the hook, and a hook file of its own that runs it on SessionStart and Stop.
+dir=${GROK_HOME:-$HOME/.grok}/hooks
+ar_copy agents/grok/hook "$dir/agent-resume" 755
+ar_write "$dir/agent-resume.json" "$(jq -n --arg c "$dir/agent-resume" '{hooks: {
+	SessionStart: [{hooks: [{type: "command", command: $c}]}],
+	Stop: [{hooks: [{type: "command", command: $c}]}]}}')"

@@ -1,0 +1,7 @@
+# Claude Code: the hook, run on SessionStart and Stop from settings.json.
+dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+hook=$dir/hooks/agent-resume
+ar_copy agents/claude/hook "$hook" 755
+ar_json "$dir/settings.json" "$(jq -nc --arg c "$hook" '{hooks: {
+	SessionStart: [{hooks: [{type: "command", command: $c}]}],
+	Stop: [{hooks: [{type: "command", command: $c}]}]}}')"

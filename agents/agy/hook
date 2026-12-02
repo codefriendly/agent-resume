@@ -1,0 +1,9 @@
+#!/bin/sh
+# Antigravity CLI (agy) hook (SessionStart, Stop): reports
+# `agy --conversation <conversationId>`.
+# Hook input is camelCase JSON on stdin. agy reads a JSON reply on stdout, so
+# the hook answers `{}` (no changes) and nothing else.
+printf '{}\n'
+id=$(sed -n 's/.*"conversationId"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' | head -n 1)
+[ -n "$id" ] || exit 0
+exec resume-report agy --conversation "$id" >/dev/null 2>&1
