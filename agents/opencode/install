@@ -3,3 +3,6 @@ dir=${XDG_CONFIG_HOME:-$HOME/.config}/opencode
 plugin=$dir/plugins/agent-resume
 ar_copy agents/opencode "$plugin"
 ar_json "$dir/cli.json" "$(jq -nc --arg p "$plugin" '{plugins: [$p]}')"
+if [ "$AR_REMOVE" = 0 ]; then
+	warn "opencode 2.4.6 and later hides the token from plugins, so this reports nothing there. See the README."
+fi

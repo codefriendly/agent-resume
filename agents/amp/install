@@ -1,2 +1,2 @@
-# amp: the plugin. Run `plugins: reload` in a running amp.
+# amp: the plugin. Run `thread: reload configuration` in a running amp.
 ar_copy agents/amp/agent-resume.ts "${XDG_CONFIG_HOME:-$HOME/.config}/amp/plugins/agent-resume.ts"

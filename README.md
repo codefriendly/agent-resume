@@ -39,11 +39,6 @@ move or delete it afterwards.
 **To install by hand** (no `jq`, or you'd rather see every step), follow
 [MANUAL_INSTALL.md](MANUAL_INSTALL.md).
 
-> **Codex:** installing it turns off Codex's shared app-server daemon
-> (`daemon_auto_start = false`), and with it the "← for agents" view
-> (`codex agents`). With the daemon on, every Codex window reports into the
-> first window's terminal. See [Codex](#codex).
-
 ## How it works
 
 `bin/resume-report COMMAND [ARG...]` is the only shared piece, and it knows
@@ -63,7 +58,7 @@ ESC ] 7577 ; pid=<agent pid>:time=<unix seconds>:argv=Y2xhdWRl,LS1yZXN1bWU=,…:
 - **Format:** each argument is standard base64 (padded), and arguments are
   separated by commas. `pid` is the agent's process, not the hook's.
 - **Token:** herdr-core gives each terminal a secret `OSC7577_TOKEN`, and
-  the hooks inherit it. `mac` is the SHA-256 of everything before `:mac=`,
+  hooks inherit it unless the agent removes it. `mac` is the SHA-256 of everything before `:mac=`,
   then `:`, then the token. herdr-core takes a report only with the right
   mac, a time within a minute of its clock, and a `pid` that is a live
   process of the same user under the terminal. Text that merely shows up
@@ -88,55 +83,35 @@ directory. It needs `base64` and `sha256sum` (or `shasum -a 256` on macOS).
 
 | Agent | `./install` | Reports | When |
 | --- | --- | --- | --- |
-| Claude Code | `claude` | `claude --resume <session_id>` (plain `claude` before the first message) | `SessionStart`, `Stop` |
-| Codex | `codex` | `codex resume <session_id>` | `SessionStart`, `UserPromptSubmit` |
-| amp | `amp` | `amp threads continue <thread>` | `session.start`, `agent.end` |
-| opencode 2 | `opencode` | `opencode --session <id>` | the open session changes (checked each second) |
+| Claude Code | `claude` | `claude --resume <session_id>` (plain `claude` until the first turn ends) | `SessionStart`, `Stop` |
+| amp | `amp` | `amp threads continue <thread>` | `session.start`, `agent.end` of the thread on screen |
+| opencode 2, **before 2.4.6 only** ([why](#notes)) | `opencode` | `opencode --session <id>` | the open session changes (checked each second) |
 | goose | `goose` | `goose session --resume --session-id <id>` | `SessionStart`, `UserPromptSubmit` |
 | Grok | `grok` | `grok --resume <session_id>` | `SessionStart`, `Stop` |
 | Antigravity CLI | `agy` | `agy --conversation <conversationId>` | `SessionStart`, `Stop` |
-| Qwen Code | `qwen` | `qwen --resume <session_id>` (plain `qwen` before the first message) | `SessionStart`, `Stop` |
+| Qwen Code | `qwen` | `qwen --resume <session_id>` (plain `qwen` until the first turn ends) | `SessionStart`, `Stop` |
 
 Each agent's files are in `agents/<name>/`, with its `install` steps.
 
-Pi (1.7.0 and later) and Crush (0.103.0 and later) report OSC 7577 themselves,
-so they need nothing from here. Both remove `OSC7577_TOKEN` before any hook
-or extension runs, so a hook couldn't report for them anyway.
+Codex (0.176.0 and later), Pi (1.7.0 and later) and Crush (0.103.0 and
+later) report OSC 7577 themselves, so they need nothing from here. All three
+remove `OSC7577_TOKEN` before any hook or extension runs, so a hook couldn't
+report for them anyway. If you installed the Codex hook from 1.0.0, see
+[CHANGELOG.md](CHANGELOG.md) for removing it.
 
-A resume command brings back the conversation, not the options the agent
-was started with. An agent started with a model flag (`agy --model …`,
-`grok -m …`, `amp -m low`) comes back on its default model.
+Codex doesn't report every session: not with a `CODEX_HOME` of your own, with
+flags such as `-c`, `-p` or `-s`, or when its own binary is inside the working
+directory (a standalone install started from `~`).
 
-### Codex
+The hooks here report the conversation, not the options the agent was started
+with (`agy --model …`). What else comes back is up to the agent: Claude Code
+restores a session's model and permission mode, but not flags such as
+`--mcp-config` or `--add-dir`.
 
-Codex's hooks run in a shared app-server daemon, a child of the first Codex
-window, which every later window reuses. Every window's hooks would then
-report into the first window's terminal. With `daemon_auto_start = false`,
-each window runs its own server and its hooks run under that window.
-Sub-agents still work, and their hooks don't fire, so the parent's command
-stays.
+### Notes
 
-> **Warning:** this turns off Codex's "← for agents" view (`codex agents`,
-> the Agent Command Center), which browses sessions on the shared daemon.
-> Without this setting, only use the Codex hook if you run one Codex window
-> at a time. With more, the first window gets the wrong resume command and
-> the others get none.
-
-The setting only stops a window from *starting* the daemon. A window still
-joins one that is already running, and `codex agents` (or remote control)
-starts one even with the setting off. Windows opened while it runs report
-into the wrong terminal again, until it exits. Codex 0.168.0 briefly
-dropped the setting and then brought it back
-([#58940](https://github.com/openai/codex/pull/58940),
-[#59447](https://github.com/openai/codex/pull/59447)). Starting
-every window with `codex --no-daemon` rules all of this out, but it is a
-command-line flag, so it needs an alias or wrapper of your own.
-
-Codex hooks fire on the first real turn, not when a window opens or
-`codex resume` runs.
-
-### Notes on the others
-
+- **Claude Code** sessions running in the background (`/bg`, `claude agents`)
+  run under a supervisor, not in the window, so they aren't covered.
 - **amp** runs plugins in a helper process that is also named `amp` and has
   no terminal, under the window's `amp`. That is why `resume-report` walks
   on through a same-named parent.
@@ -144,13 +119,22 @@ Codex hooks fire on the first real turn, not when a window opens or
   background service that every window shares, so it can't know its
   terminal. The TUI part runs in the window's own process. This plugin is TUI
   only. It reads `context.ui.router.current()`, which is
-  `{type: "session", sessionID}` while a session is open.
+  `{type: "session", sessionID}` while a session is open. Since 2.4.6,
+  opencode removes `OSC7577_TOKEN` at startup but doesn't report anything
+  itself, so the plugin does nothing there. Native reporting is proposed in
+  [#66586](https://github.com/anomalyco/opencode/pull/66586).
 - **agy** starts a session with its first prompt, so a window
-  that was never used reports nothing.
+  that was never used reports nothing. A resumed window reports again at the
+  end of its first turn. Windows on agy's shared server (Agent View,
+  `--server`, `sharedServer`) are untested: their hooks may not run under the
+  window.
 - **goose** saves a session when it starts, so even an unused window comes
-  back in its own session.
+  back in its own session. After `/new`, the old session stays reported until
+  the next prompt.
 - **Grok** also runs the hooks in `~/.claude/settings.json`. The Claude hook
-  finds no `claude` process above it there and does nothing.
+  finds no `claude` process above it there and does nothing. Grok loads
+  hooks only in folders you have trusted. Grok 2.x runs them in a background
+  daemon and is untested here.
 - **agy** reads a JSON reply from its hooks on stdout, so its hook answers
   `{}`.
 - **Qwen Code** runs as a Node script, so its process is named
@@ -168,7 +152,7 @@ The installer tests use a scratch home folder. The end-to-end part runs its
 own core, with its own `HC_SESSION` and scratch dirs under `/var/tmp`, and
 removes them afterwards. It never touches your running core.
 
-Working on this repo, or adding an agent: see [AGENTS.md](AGENTS.md).
+Changes in each release: [CHANGELOG.md](CHANGELOG.md). Working on this repo, or adding an agent: see [AGENTS.md](AGENTS.md).
 
 ## License
 

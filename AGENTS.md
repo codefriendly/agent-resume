@@ -11,6 +11,7 @@ Read [README.md](README.md) first: it describes the design and the install.
   and its `install` steps (sourced by `./install`, using the helpers).
 - `tests/run.sh`: every test.
 - `MANUAL_INSTALL.md`: the installer's steps, by hand.
+- `CHANGELOG.md`: what changed in each release, for users.
 
 ## Rules
 
@@ -33,7 +34,8 @@ Read [README.md](README.md) first: it describes the design and the install.
 
 1. Check that it doesn't report OSC 7577 itself (search its docs, changelog
    and binary for `OSC7577_TOKEN`). One that does needs nothing from here:
-   Pi and Crush do.
+   Codex, Pi and Crush do. Check too that it doesn't remove the token before
+   its hooks run: opencode does, so its plugin can't report.
 2. Find out, from its docs or a probe hook that logs its input and its
    parent processes:
    - which events it has, and the session ID in their input;
@@ -62,7 +64,7 @@ Read [README.md](README.md) first: it describes the design and the install.
   <path>` also matches the shell running it.
 - Give each agent its own scratch config folder in the test, never the
   user's real one. Link only login files when an agent needs an account.
-- **Prefer free models.** Claude Code, Codex, opencode, goose and Qwen Code
+- **Prefer free models.** Claude Code, opencode, goose and Qwen Code
   can run on a local Ollama model. Ask before any run that costs
   money, and use the agent's cheapest model and lowest effort.
 - Kill the test core's holder process to simulate a loss: every terminal of
@@ -72,3 +74,11 @@ Read [README.md](README.md) first: it describes the design and the install.
 ## Commits
 
 Lowercase conventional commits, one line (`feat: …`, `fix: …`, `docs: …`).
+
+## Releases
+
+Semantic versions, tagged `vX.Y.Z`. Major: hooks already installed stop
+working, or `resume-report` or `./install` changes incompatibly. Minor: an
+agent is added or dropped. Patch: fixes. Each release has a `CHANGELOG.md`
+section, which is also its GitHub release notes. Set the same version in
+`agents/goose/plugin.json`.

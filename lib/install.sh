@@ -103,28 +103,3 @@ ar_json() {
 	# Write in place, so the file keeps its permissions and owner.
 	printf '%s\n' "$new" >"$file" && say "updated $file"
 }
-
-# ar_toml_set FILE SECTION KEY VALUE: set `KEY = VALUE` under [SECTION]
-# (a top-level table), adding the section if needed. Not undone by --remove.
-ar_toml_set() {
-	file=$1 section=$2 key=$3 value=$4
-	[ "$AR_REMOVE" = 1 ] && return 0
-	if linked "$file"; then
-		warn "$file is a link (managed by a dotfile tool?), so it is left alone. Add it by hand:"
-		printf '    [%s]\n    %s = %s\n' "$section" "$key" "$value" >&2
-		return 0
-	fi
-	if [ "$AR_DRY" = 1 ]; then say "would set [$section] $key = $value in $file"; return 0; fi
-	mkdir -p "$(dirname "$file")"
-	touch "$file"
-	new=$(awk -v sec="[$section]" -v key="$key" -v val="$value" '
-		function emit() { print key " = " val; done = 1 }
-		/^[[:space:]]*\[/ { if (in_sec && !done) emit(); in_sec = ($0 == sec); seen = seen || in_sec }
-		in_sec && $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { if (!done) emit(); next }
-		{ print }
-		END {
-			if (in_sec && !done) emit()
-			else if (!seen) { print ""; print sec; emit() }
-		}' "$file")
-	printf '%s\n' "$new" >"$file" && say "set [$section] $key = $value in $file"
-}

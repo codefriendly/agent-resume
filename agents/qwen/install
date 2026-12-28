@@ -1,5 +1,5 @@
 # Qwen Code: the hook, run on SessionStart and Stop from settings.json.
-dir=$HOME/.qwen
+dir=${QWEN_HOME:-$HOME/.qwen}
 hook=$dir/hooks/agent-resume
 ar_copy agents/qwen/hook "$hook" 755
 ar_json "$dir/settings.json" "$(jq -nc --arg c "$hook" '{hooks: {

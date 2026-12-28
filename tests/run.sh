@@ -72,14 +72,14 @@ check "claude hook" 'argv=claude|--resume|7f3a-11' \
 	"$(hook claude '{"session_id":"7f3a-11","transcript_path":"'"$REPO"'/README.md","hook_event_name":"Stop"}')"
 check "claude hook, no transcript yet: a fresh claude" 'argv=claude' \
 	"$(hook claude '{"session_id":"7f3a-11","transcript_path":"/nonexistent/7f3a-11.jsonl","hook_event_name":"SessionStart"}')"
-check "codex hook" 'argv=codex|resume|0199a-b2' \
-	"$(hook codex '{"hook_event_name":"SessionStart","session_id":"0199a-b2"}')"
 check "goose hook" 'argv=goose|session|--resume|--session-id|20261103_1' \
 	"$(hook goose '{"event":"SessionStart","session_id":"20261103_1","matcher_context":null}')"
 check "grok hook" 'argv=grok|--resume|01a1a3c4-b84e' \
 	"$(hook grok '{"hookEventName":"session_start","sessionId":"01a1a3c4-b84e","session_id":"01a1a3c4-b84e","source":"new"}')"
 check "agy hook" 'argv=agy|--conversation|6b296ac6-cef0' \
 	"$(hook agy '{"conversationId":"6b296ac6-cef0","workspacePaths":["/w"],"modelName":"auto"}')"
+check "agy hook, a subagent: the root conversation" 'argv=agy|--conversation|root-1' \
+	"$(hook agy '{"conversationId":"child-2","rootConversationId":"root-1"}')"
 check "agy hook answers {}" '{}' \
 	"$(printf '%s\n' '{"conversationId":"6b296ac6-cef0"}' | OSC7577_TOKEN=$TOKEN RESUME_REPORT_PID=4242 RESUME_REPORT_DRY=/dev/null "$REPO/agents/agy/hook")"
 check "qwen hook" 'argv=qwen|--resume|e9219fd6-ef69' \
@@ -88,6 +88,24 @@ check "qwen hook, no transcript yet: a fresh qwen" 'argv=qwen' \
 	"$(hook qwen '{"session_id":"e9219fd6-ef69","transcript_path":"/nonexistent/e9219fd6-ef69.jsonl","hook_event_name":"SessionStart"}')"
 check "a hook without a session id, nothing" '' "$(hook claude '{"hook_event_name":"Stop"}')"
 check "outside herdr-core, nothing" '' "$(env -u HC_TERMINAL_ID -u RESUME_REPORT_DRY resume-report claude --resume x 2>&1)"
+
+# The amp plugin, with a fake amp (needs a node that runs TypeScript).
+if node -e 'process.exit(process.features.typescript ? 0 : 1)' 2>/dev/null; then
+	check "amp plugin: a background thread's end is not reported" 'T-a T-a T-c' \
+		"$(HC_TERMINAL_ID=t PLUGIN="$REPO/agents/amp/agent-resume.ts" node --input-type=module -e '
+			const plugin = (await import(process.env.PLUGIN)).default
+			const on = {}, seen = [], amp = { activeThread: { current: { id: "T-a" } }, on: (e, f) => { on[e] = f } }
+			const ctx = { $: async (_, id) => { seen.push(id) } }
+			plugin(amp)
+			await on["session.start"]({ thread: { id: "T-a" } }, ctx)
+			await on["agent.end"]({ thread: { id: "T-b" } }, ctx)
+			await on["agent.end"]({ thread: { id: "T-a" } }, ctx)
+			amp.activeThread.current = null
+			await on["agent.end"]({ thread: { id: "T-c" } }, ctx)
+			console.log(seen.join(" "))' 2>/dev/null)"
+else
+	echo "(amp plugin skipped: no node that runs TypeScript)"
+fi
 
 # The installer, in a scratch home.
 H=$(mktemp -d)
@@ -107,12 +125,9 @@ check "install copies the hook" 'yes' "$([ -x "$H/.claude/hooks/agent-resume" ] 
 inst --remove claude >/dev/null
 check "--remove gives your settings back" "$before" "$(jq -cS . "$H/.claude/settings.json")"
 check "--remove deletes the hook" 'gone' "$([ -e "$H/.claude/hooks/agent-resume" ] || echo gone)"
-mkdir -p "$H/.codex"
-printf '%s\n' 'model = "x"' '[features]' 'daemon_auto_start = true' 'other = 1' >"$H/.codex/config.toml"
-inst codex >/dev/null
-inst codex >/dev/null
-check "install sets daemon_auto_start once, keeps the rest" 'model = "x"|[features]|daemon_auto_start = false|other = 1' \
-	"$(tr '\n' '|' <"$H/.codex/config.toml" | sed 's/|$//')"
+env -i PATH=/usr/bin:/bin HOME="$H" QWEN_HOME="$H/q" "$REPO/install" qwen >/dev/null 2>&1
+check "qwen installs into QWEN_HOME" "$H/q/hooks/agent-resume" \
+	"$([ -x "$H/q/hooks/agent-resume" ] && [ ! -e "$H/.qwen" ] && jq -r '.hooks.Stop[0].hooks[0].command' "$H/q/settings.json")"
 printf '%s\n' '{"plugins":["theirs"]}' >"$H/real-cli.json"
 mkdir -p "$H/.config/opencode" && ln -s "$H/real-cli.json" "$H/.config/opencode/cli.json"
 inst opencode >/dev/null

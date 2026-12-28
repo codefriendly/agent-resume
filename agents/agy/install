@@ -1,5 +1,4 @@
-# Antigravity CLI (agy): the hook, and a named hook in ~/.gemini/config/hooks.json
-# (agy moves ~/.gemini/antigravity-cli/hooks.json there and links it back).
+# Antigravity CLI (agy): the hook, and a named hook in ~/.gemini/config/hooks.json.
 hook=$HOME/.gemini/antigravity-cli/hooks/agent-resume
 ar_copy agents/agy/hook "$hook" 755
 ar_json "$HOME/.gemini/config/hooks.json" "$(jq -nc --arg c "$hook" '{"agent-resume": {

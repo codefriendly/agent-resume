@@ -39,49 +39,22 @@ mkdir -p ~/.claude/hooks && install -m 755 agents/claude/hook ~/.claude/hooks/ag
 }
 ```
 
-## Codex
-
-```sh
-mkdir -p ~/.codex/hooks && install -m 755 agents/codex/hook ~/.codex/hooks/agent-resume
-```
-
-`~/.codex/hooks.json`:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "/home/you/.codex/hooks/agent-resume" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/home/you/.codex/hooks/agent-resume" }] }]
-  }
-}
-```
-
-`~/.codex/config.toml`:
-
-```toml
-[features]
-daemon_auto_start = false
-```
-
-> **Warning:** this turns off Codex's "← for agents" view (`codex agents`).
-> Without it, every Codex window reports into the first window's terminal.
-> A daemon that is already running (`codex agents` starts one) is still
-> joined. See [Codex in the README](README.md#codex).
-
-Codex asks you to trust the new hooks the next time it starts.
-
 ## amp
 
 ```sh
 mkdir -p ~/.config/amp/plugins && cp agents/amp/agent-resume.ts ~/.config/amp/plugins/
 ```
 
-Then run `plugins: reload` in a running amp.
+Then run `thread: reload configuration` in a running amp.
 
 ## opencode 2
 
+This only works before opencode 2.4.6. Later versions hide the token from
+plugins: see the [README](README.md#notes).
+
 ```sh
-mkdir -p ~/.config/opencode/plugins && cp -R agents/opencode ~/.config/opencode/plugins/agent-resume
+mkdir -p ~/.config/opencode/plugins && rm -rf ~/.config/opencode/plugins/agent-resume
+cp -R agents/opencode ~/.config/opencode/plugins/agent-resume
 rm ~/.config/opencode/plugins/agent-resume/install
 ```
 
@@ -94,7 +67,8 @@ rm ~/.config/opencode/plugins/agent-resume/install
 ## goose
 
 ```sh
-mkdir -p ~/.agents/plugins && cp -R agents/goose ~/.agents/plugins/agent-resume
+mkdir -p ~/.agents/plugins && rm -rf ~/.agents/plugins/agent-resume
+cp -R agents/goose ~/.agents/plugins/agent-resume
 rm ~/.agents/plugins/agent-resume/install
 ```
 
@@ -123,8 +97,7 @@ mkdir -p ~/.grok/hooks && install -m 755 agents/grok/hook ~/.grok/hooks/agent-re
 mkdir -p ~/.gemini/antigravity-cli/hooks && install -m 755 agents/agy/hook ~/.gemini/antigravity-cli/hooks/agent-resume
 ```
 
-`~/.gemini/config/hooks.json` (agy moves `~/.gemini/antigravity-cli/hooks.json`
-there and links it back):
+`~/.gemini/config/hooks.json`:
 
 ```json
 {
@@ -136,6 +109,8 @@ there and links it back):
 ```
 
 ## Qwen Code
+
+If you set `QWEN_HOME`, use that folder instead of `~/.qwen`.
 
 ```sh
 mkdir -p ~/.qwen/hooks && install -m 755 agents/qwen/hook ~/.qwen/hooks/agent-resume
@@ -155,6 +130,4 @@ mkdir -p ~/.qwen/hooks && install -m 755 agents/qwen/hook ~/.qwen/hooks/agent-re
 ## Removing
 
 Delete the copied file or folder, and take the snippet back out of the
-settings file. `./install --remove <agent>` does both. It leaves Codex's
-`daemon_auto_start = false`: delete that line yourself to get the shared
-daemon back.
+settings file. `./install --remove <agent>` does both.

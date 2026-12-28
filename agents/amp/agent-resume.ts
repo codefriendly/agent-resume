@@ -20,5 +20,9 @@ export default function (amp: PluginAPI) {
 	// When a thread starts or is opened, and after each turn. A newer report
 	// from the same amp replaces the older one.
 	amp.on('session.start', async (event, ctx) => report(event.thread.id, ctx))
-	amp.on('agent.end', async (event, ctx) => report(event.thread.id, ctx))
+	amp.on('agent.end', async (event, ctx) => {
+		// A thread finishing in the background must not replace the one on screen.
+		const active = amp.activeThread?.current
+		if (!active || active.id === event.thread.id) await report(event.thread.id, ctx)
+	})
 }
